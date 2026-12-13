@@ -169,6 +169,12 @@
   .race-time .podium { color: var(--red); font-weight: 700; }
   .tag { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 7px; background: #222; color: #ddd; margin-right: 6px; }
   .tag.red { background: var(--red-soft); color: #ff6a60; }
+  .tag.gold { background: rgba(247,211,92,.15); color: #f7d35c; }
+  .medal { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; margin-right: 10px; font-family: var(--font-display); font-weight: 800; font-style: italic; font-size: 15px; vertical-align: middle; color: #1a1206; }
+  .medal.m1 { background: linear-gradient(135deg, #f7d35c, #b8860b); }
+  .medal.m2 { background: linear-gradient(135deg, #e4e8ee, #8d96a3); }
+  .medal.m3 { background: linear-gradient(135deg, #e7a36a, #9a5a2a); }
+  .medal.mx { background: linear-gradient(135deg, #ff5145, #a3150d); color: #fff; }
 
   .empty-state { text-align: center; color: var(--muted); margin-top: 18px; }
   .loading { text-align: center; color: var(--muted); padding: 40px 0; }
@@ -336,30 +342,33 @@
     evolucao:  { emoji: '📈', m: 'Máquina de Evolução',  f: 'Máquina de Evolução' },
     viajante:  { emoji: '🗺️', m: 'Corredor Viajante',    f: 'Corredora Viajante' },
     constante: { emoji: '📅', m: 'Constância Total',     f: 'Constância Total' },
-    categoria: { emoji: '🏅', m: 'Rei da Categoria',     f: 'Rainha da Categoria' },
+    faixa:     { emoji: '🥇', m: 'Dono da Faixa',        f: 'Dona da Faixa' },
+    categoria: { emoji: '🏅', m: 'Pódio na Faixa',       f: 'Pódio na Faixa' },
     raiz:      { emoji: '👟', m: 'Corredor de Raiz',     f: 'Corredora de Raiz' },
     estreia:   { emoji: '⭐', m: 'Presença Confirmada',  f: 'Presença Confirmada' }
   };
   function archetypeKey(a, d) {
-    if ((a.podios_geral || 0) >= 1) return 'podio';
+    if (d.podGeral >= 1) return 'podio';
+    if (d.ouros >= 1 || d.podFaixa >= 3) return 'faixa';
     if (d.nProvas >= 10) return 'viciado';
     if (d.maxKm >= 21) return 'fundista';
     if (d.evos.length && d.evos[0].pct_improvement >= 10) return 'evolucao';
     if (d.cities.length >= 3) return 'viajante';
     if (d.activeMonths >= 4) return 'constante';
-    if ((a.podios_categoria || 0) >= 1) return 'categoria';
+    if (d.podFaixa >= 1) return 'categoria';
     if (d.nProvas >= 2) return 'raiz';
     return 'estreia';
   }
   function archetypeDesc(key, a, d) {
     switch (key) {
-      case 'podio': return 'Subiu no pódio geral ' + a.podios_geral + plural(a.podios_geral, ' vez', ' vezes') + ' em 2026. Largada com você é briga boa.';
+      case 'podio': return 'Subiu no pódio geral ' + d.podGeral + plural(d.podGeral, ' vez', ' vezes') + (d.podFaixa ? ' e na faixa etária ' + d.podFaixa + plural(d.podFaixa, ' vez', ' vezes') : '') + ' em 2026. Largada com você é briga boa.';
+      case 'faixa': return d.podFaixa + plural(d.podFaixa, ' pódio', ' pódios') + ' na faixa etária' + (d.ouros ? ', ' + d.ouros + plural(d.ouros, ' deles no lugar mais alto', ' deles no lugar mais alto') : '') + '. Na sua faixa, ' + g(a, 'ele', 'ela') + ' manda.';
       case 'viciado': return d.nProvas + ' provas num só ano. Se tem largada, ' + g(a, 'ele', 'ela') + ' está lá.';
       case 'fundista': return 'Encarou ' + fmtKm(d.maxKm) + ' km numa única prova. Distância longa não assusta.';
       case 'evolucao': return 'Ficou ' + Math.round(d.evos[0].pct_improvement) + '% mais rápid' + g(a, 'o', 'a') + ' nos ' + bucketLabel(d.evos[0].bucket) + ' ao longo do ano.';
       case 'viajante': return 'Correu em ' + d.cities.length + ' cidades diferentes. A estrada é a sua pista.';
       case 'constante': return 'Correu em ' + d.activeMonths + ' meses diferentes do ano. Disciplina de quem não para.';
-      case 'categoria': return 'Pódio na categoria ' + a.podios_categoria + plural(a.podios_categoria, ' vez', ' vezes') + '. Na sua turma, ' + g(a, 'ele', 'ela') + ' manda.';
+      case 'categoria': return 'Subiu no pódio da faixa etária ' + d.podFaixa + plural(d.podFaixa, ' vez', ' vezes') + ' em 2026. Medalha no peito!';
       case 'raiz': return 'Voltou para a largada ' + d.nProvas + ' vezes em 2026. Corrida já faz parte da rotina.';
       default:
         var r = d.races[0];
@@ -367,33 +376,152 @@
     }
   }
 
+  // ======================================================================
+  // PÓDIOS
+  // Geral: por sexo, até a posição que cada prova premia (3º ou 5º).
+  // Faixa etária: por tempo líquido, dentro da faixa, sem contar quem já
+  // subiu no pódio geral (premiação não cumulativa, igual ao resultado
+  // oficial das provas que trazem a classificação por faixa).
+  // ======================================================================
+  var GERAL_PADRAO = 3;      // quando não sabemos até onde a prova premiou
+  var FAIXA_ATE = 3;         // pódio de faixa etária: até o 3º
+  // Provas que premiaram até o 5º no geral (event_id). As que trazem a
+  // classificação oficial por faixa são detectadas sozinhas.
+  var GERAL_ATE_5 = {};
+  var GERAL_ATE_3 = {};
+
+  var DIVISAO_GERAL = /ELITE|OPEN|INICIANTE|PCD|ALUNO|PESAD|TURISMO/;
+  var DIVISAO_FAIXA = /MASTER|JUNIOR|JUVENIL|IDOSO/;
+
+  // "F-30-39" -> faixa válida? (ignora categorias abertas tipo "F-14-100")
+  function ageCat(cat) {
+    var s = normName(cat);
+    var m = s.match(/(?:^|\s)[MF]\s(\d+)\s(\d+)$/);
+    if (m) {
+      var lo = +m[1], hi = +m[2];
+      if (hi - lo <= 30 || lo >= 40) return hi >= 90 ? lo + '+ anos' : lo + ' a ' + hi + ' anos';
+      return null;
+    }
+    m = s.match(/(?:^|\s)[MF]\sATE\s(\d+)$/);
+    if (m) return 'até ' + m[1] + ' anos';
+    return null;
+  }
+
+  function computePodiums() {
+    var groups = {};
+    KEYS.forEach(function (k) {
+      var a = DATA[k];
+      STATS[k].races.forEach(function (r) {
+        r._g = null; r._f = null;
+        if (!r.finished || !r.net_s) return;
+        var key = r.event_id + '|' + r.bucket;
+        (groups[key] || (groups[key] = [])).push({ r: r, sexo: a.sexo || '?' });
+      });
+    });
+    Object.keys(groups).forEach(function (key) {
+      var list = groups[key], ev = list[0].r.event_id, bucket = list[0].r.bucket;
+      var official = list.some(function (e) { return e.r.rank_category != null; });
+
+      // rank_overall é a colocação geral por sexo? (algumas provas trazem a da categoria)
+      var seen = {}, bySexo = true;
+      list.forEach(function (e) {
+        if (!e.r.rank_overall) { bySexo = false; return; }
+        var kk = e.sexo + '|' + e.r.rank_overall;
+        if (seen[kk]) bySexo = false;
+        seen[kk] = 1;
+      });
+
+      // posição geral por sexo
+      var sexos = {};
+      list.forEach(function (e) { (sexos[e.sexo] || (sexos[e.sexo] = [])).push(e); });
+      var depth = GERAL_ATE_5[ev] ? 5 : (GERAL_ATE_3[ev] ? 3 : GERAL_PADRAO);
+      Object.keys(sexos).forEach(function (s) {
+        var arr = sexos[s];
+        arr.sort(bySexo ? function (x, y) { return x.r.rank_overall - y.r.rank_overall; }
+                        : function (x, y) { return x.r.net_s - y.r.net_s; });
+        if (official && !GERAL_ATE_5[ev] && !GERAL_ATE_3[ev]) {
+          // quem está fora da classificação por faixa foi premiado no geral
+          var firstCat = arr.filter(function (e) { return e.r.rank_category != null; })[0];
+          var pos = firstCat ? (bySexo ? firstCat.r.rank_overall : arr.indexOf(firstCat) + 1) : 4;
+          depth = Math.max(3, Math.min(5, pos - 1));
+        }
+        arr.forEach(function (e, i) {
+          var p = bySexo ? e.r.rank_overall : i + 1;
+          e.r._g = { pos: p, n: arr.length, depth: depth, podium: p <= depth, sexo: s };
+        });
+      });
+
+      // divisões que são a própria categoria (Master A, Juvenil...): o pódio da bateria é de categoria
+      var nb = normName(bucket);
+      if (!bucketKm(bucket) && DIVISAO_FAIXA.test(nb)) {
+        list.forEach(function (e) {
+          var g = e.r._g;
+          if (g.pos <= FAIXA_ATE) e.r._f = { pos: g.pos, cat: titleCase(bucket), podium: true };
+          g.podium = false;
+        });
+        return;
+      }
+
+      // faixa etária
+      if (official) {
+        list.forEach(function (e) {
+          var rc = e.r.rank_category;
+          if (rc != null && !e.r._g.podium) e.r._f = { pos: rc, cat: ageCat(e.r.category_name) || titleCase(e.r.category_name), podium: rc <= FAIXA_ATE };
+        });
+        return;
+      }
+      var cats = {};
+      list.forEach(function (e) {
+        if (e.r._g.podium) return;
+        var lab = ageCat(e.r.category_name);
+        if (!lab) return;
+        var ck = e.sexo + '|' + normName(e.r.category_name);
+        (cats[ck] || (cats[ck] = [])).push(e);
+        e._lab = lab;
+      });
+      Object.keys(cats).forEach(function (ck) {
+        cats[ck].sort(function (x, y) { return x.r.net_s - y.r.net_s; })
+          .forEach(function (e, i) { e.r._f = { pos: i + 1, cat: e._lab, podium: i + 1 <= FAIXA_ATE }; });
+      });
+    });
+  }
+
+  function podiumList(d) {
+    var out = [];
+    d.fin.forEach(function (r) {
+      if (r._g && r._g.podium) out.push({ r: r, tipo: 'geral', pos: r._g.pos, label: 'Geral ' + (r._g.sexo === 'F' ? 'feminino' : 'masculino') + (DIVISAO_GERAL.test(normName(r.bucket)) && !bucketKm(r.bucket) ? ' · ' + titleCase(r.bucket) : '') });
+      if (r._f && r._f.podium) out.push({ r: r, tipo: 'faixa', pos: r._f.pos, label: 'Faixa ' + r._f.cat });
+    });
+    return out.sort(function (x, y) { return x.pos - y.pos || (x.tipo === 'geral' ? -1 : 1) || y.r.event_date.localeCompare(x.r.event_date); });
+  }
+
   // Estatísticas globais (rankings, percentis, raridade dos perfis)
   function buildGlobal() {
-    var finishers = {}, archCount = {}, provasArr = [], kmArr = [], events = {}, totalKm = 0;
+    var archCount = {}, provasArr = [], kmArr = [], events = {}, totalKm = 0;
     STATS = {};
+    KEYS.forEach(function (k) { STATS[k] = derive(DATA[k]); });
+    computePodiums();
+    var podGeralTotal = 0, podFaixaTotal = 0;
     KEYS.forEach(function (k) {
-      var a = DATA[k], d = derive(a);
+      var a = DATA[k], d = STATS[k];
+      d.podios = podiumList(d);
+      d.podGeral = d.podios.filter(function (p) { return p.tipo === 'geral'; }).length;
+      d.podFaixa = d.podios.length - d.podGeral;
+      d.ouros = d.podios.filter(function (p) { return p.pos === 1; }).length;
+      podGeralTotal += d.podGeral; podFaixaTotal += d.podFaixa;
       d.arch = archetypeKey(a, d);
-      STATS[k] = d;
       archCount[d.arch] = (archCount[d.arch] || 0) + 1;
       provasArr.push(d.nProvas);
       kmArr.push(d.km);
       totalKm += d.km;
-      d.races.forEach(function (r) {
-        events[r.event_id] = 1;
-        if (r.finished) {
-          var key = r.event_id + '|' + r.bucket;
-          var f = finishers[key] || (finishers[key] = { n: 0, maxRank: 0 });
-          f.n++;
-          if (r.rank_overall > f.maxRank) f.maxRank = r.rank_overall;
-        }
-      });
+      d.races.forEach(function (r) { events[r.event_id] = 1; });
     });
     provasArr.sort(function (x, y) { return x - y; });
     kmArr.sort(function (x, y) { return x - y; });
     GLOBAL = {
-      total: KEYS.length, finishers: finishers, archCount: archCount,
-      provasArr: provasArr, kmArr: kmArr, nEvents: Object.keys(events).length, totalKm: totalKm
+      total: KEYS.length, archCount: archCount,
+      provasArr: provasArr, kmArr: kmArr, nEvents: Object.keys(events).length, totalKm: totalKm,
+      podGeralTotal: podGeralTotal, podFaixaTotal: podFaixaTotal
     };
   }
   // % de atletas com valor >= v (quanto menor, mais raro)
@@ -403,19 +531,17 @@
     return (sortedArr.length - lo) / sortedArr.length * 100;
   }
   function raceTopPct(r) {
-    if (!r.rank_overall) return null;
-    var f = GLOBAL.finishers[r.event_id + '|' + r.bucket];
-    if (!f) return null;
-    var n = Math.max(f.n, f.maxRank);
-    if (n < 5) return null;
-    return { pct: r.rank_overall / n * 100, n: n };
+    if (!r._g || r._g.n < 5) return null;
+    return { pct: r._g.pos / r._g.n * 100, n: r._g.n };
   }
+  function faixaOuros(d) { return d.podios.filter(function (p) { return p.tipo === 'faixa' && p.pos === 1; }).length; }
+  function gpos(r) { return r._g ? r._g.pos : null; }
   function bestPlacement(d) {
     var best = null;
     d.fin.forEach(function (r) {
-      if (!r.rank_overall) return;
+      if (!gpos(r)) return;
       var t = raceTopPct(r);
-      if (!best || r.rank_overall < best.r.rank_overall || (r.rank_overall === best.r.rank_overall && t && best.t && t.pct < best.t.pct)) best = { r: r, t: t };
+      if (!best || gpos(r) < gpos(best.r) || (gpos(r) === gpos(best.r) && t && best.t && t.pct < best.t.pct)) best = { r: r, t: t };
     });
     return best;
   }
@@ -439,6 +565,7 @@
     DATA = json;
     KEYS = Object.keys(DATA);
     buildGlobal();
+    if (/debug/.test(location.search)) window.__R = { DATA: DATA, STATS: STATS, GLOBAL: GLOBAL };
     renderGlobalStats();
     return DATA;
   });
@@ -684,7 +811,8 @@
     var arch = ARCH[d.arch];
     pill(ctx, arch.emoji + '  ' + g(a, arch.m, arch.f).toUpperCase(), W / 2, ny + 96, { size: 34 });
 
-    var third = (a.podios_geral > 0) ? { n: fmtInt(a.podios_geral), l: plural(a.podios_geral, 'PÓDIO', 'PÓDIOS') }
+    var nPod = d.podios.length;
+    var third = nPod ? { n: fmtInt(nPod), l: plural(nPod, 'PÓDIO', 'PÓDIOS') }
       : (d.cities.length > 1 ? { n: fmtInt(d.cities.length), l: 'CIDADES' } : { n: fmtDur(d.timeS), l: 'CORRENDO' });
     var stats = [
       { n: fmtInt(d.nProvas), l: plural(d.nProvas, 'PROVA', 'PROVAS') },
@@ -771,6 +899,54 @@
     drawFooter(ctx);
   }
 
+  // ---------- Card: pódios ----------
+  var MEDAL = { 1: ['#f7d35c', '#b8860b'], 2: ['#e4e8ee', '#8d96a3'], 3: ['#e7a36a', '#9a5a2a'] };
+  function medal(ctx, x, y, rad, pos) {
+    var c = MEDAL[pos] || ['#ff5145', '#a3150d'];
+    var gr = ctx.createLinearGradient(x - rad, y - rad, x + rad, y + rad);
+    gr.addColorStop(0, c[0]); gr.addColorStop(1, c[1]);
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fillStyle = gr; ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.stroke();
+    fitText(ctx, pos + 'º', x, y + rad * 0.36, { size: rad * 1.0, weight: 800, italic: true, color: pos <= 3 ? '#1a1206' : '#fff', align: 'center' });
+  }
+  function cardPodiums(ctx, a, d, ix, tot) {
+    drawBg(ctx, 1); drawHeader(ctx, ix, tot);
+    sectionTitle(ctx, 'SEUS PÓDIOS', 'EM 2026', 420);
+    var n = d.podios.length;
+    var t = fitText(ctx, String(n), 90, 860, { size: 300, weight: 800, italic: true, color: RED });
+    var tx = 90 + t.w + 40;
+    fitText(ctx, plural(n, 'VEZ NO PÓDIO', 'VEZES NO PÓDIO'), tx, 700, { size: 40, weight: 800, fam: FB, ls: 2, color: WHITE, maxW: 990 - tx, min: 22 });
+    var lines = [];
+    if (d.podFaixa) lines.push(d.podFaixa + ' na faixa etária');
+    if (d.podGeral) lines.push(d.podGeral + ' no geral');
+    lines.forEach(function (l, i) { fitText(ctx, l, tx, 762 + i * 50, { size: 36, weight: 600, fam: FB, color: i ? MUTED : '#ff6a60', maxW: 990 - tx, min: 20 }); });
+    // medalhas em sequência
+    var counts = { 1: 0, 2: 0, 3: 0, x: 0 };
+    d.podios.forEach(function (p) { if (p.pos <= 3) counts[p.pos]++; else counts.x++; });
+    var row = [];
+    [1, 2, 3].forEach(function (p) { if (counts[p]) row.push({ p: p, n: counts[p] }); });
+    if (counts.x) row.push({ p: 4, n: counts.x, lab: '4º/5º' });
+    var mx = 90;
+    row.forEach(function (m) {
+      medal(ctx, mx + 44, 890 + 44, 44, m.p === 4 ? 4 : m.p);
+      var w = fitText(ctx, '×' + m.n, mx + 104, 890 + 64, { size: 56, weight: 800, color: WHITE }).w;
+      mx += 104 + w + 40;
+    });
+
+    var y = 1030, max = 4;
+    d.podios.slice(0, max).forEach(function (p) {
+      rr(ctx, 90, y, 900, 118, 24);
+      ctx.fillStyle = p.tipo === 'faixa' ? 'rgba(227,38,28,.10)' : 'rgba(255,255,255,.06)'; ctx.fill();
+      ctx.strokeStyle = p.tipo === 'faixa' ? 'rgba(227,38,28,.35)' : 'rgba(255,255,255,.12)'; ctx.lineWidth = 2; ctx.stroke();
+      medal(ctx, 150, y + 59, 40, p.pos);
+      fitText(ctx, p.label.toUpperCase() + ' · ' + bucketLabel(p.r.bucket).toUpperCase(), 214, y + 52, { size: 30, weight: 800, fam: FB, color: WHITE, maxW: 740, min: 18 });
+      fitText(ctx, fmtDate(p.r.event_date) + ' · ' + titleCase(p.r.event_name), 214, y + 92, { size: 25, weight: 500, fam: FB, color: MUTED, maxW: 740, min: 16 });
+      y += 132;
+    });
+    if (d.podios.length > max) fitText(ctx, '+ ' + (d.podios.length - max) + ' outros pódios', W / 2, y + 30, { size: 28, weight: 700, fam: FB, color: MUTED, align: 'center' });
+    drawFooter(ctx);
+  }
+
   // ---------- Card 4: melhores marcas ----------
   function cardBest(ctx, a, d, ix, tot, best, prs) {
     drawBg(ctx, 1); drawHeader(ctx, ix, tot);
@@ -778,10 +954,10 @@
     var y = 700;
     if (best) {
       var r = best.r;
-      var t = fitText(ctx, r.rank_overall + 'º', 90, y + 230, { size: 280, weight: 800, italic: true, color: r.rank_overall <= 3 ? RED : WHITE });
+      var t = fitText(ctx, gpos(r) + 'º', 90, y + 230, { size: 280, weight: 800, italic: true, color: r._g.podium ? RED : WHITE });
       var tx = 90 + t.w + 40, mw = 990 - tx;
-      fitText(ctx, 'LUGAR GERAL', tx, y + 92, { size: 34, weight: 800, fam: FB, ls: 3, color: WHITE, maxW: mw, min: 18 });
-      var ptxt = r.rank_overall === 1 ? 'VENCEU A PROVA' : (r.rank_overall <= 3 ? 'PÓDIO GERAL' : (best.t && best.t.pct <= 40 ? 'TOP ' + fmtPct(best.t.pct) : null));
+      fitText(ctx, 'LUGAR GERAL ' + (r._g.sexo === 'F' ? 'FEM.' : 'MASC.'), tx, y + 92, { size: 34, weight: 800, fam: FB, ls: 3, color: WHITE, maxW: mw, min: 18 });
+      var ptxt = gpos(r) === 1 ? 'VENCEU A PROVA' : (r._g.podium ? 'PÓDIO GERAL' : (best.t && best.t.pct <= 40 ? 'TOP ' + fmtPct(best.t.pct) : null));
       if (ptxt) pill(ctx, ptxt + (best.t ? '  ·  DE ' + best.t.n : ''), tx, y + 116, { align: 'left', size: 28, padX: 44 });
       else if (best.t) pill(ctx, 'ENTRE ' + best.t.n + ' ATLETAS', tx, y + 116, { align: 'left', size: 28, padX: 44 });
       wrapText(ctx, titleCase(r.event_name) + ' · ' + bucketLabel(r.bucket), tx, y + 236, { size: 28, weight: 500, color: MUTED, maxW: mw, lh: 36, maxLines: 2 });
@@ -901,6 +1077,7 @@
   function buildCards(a, d) {
     var best = bestPlacement(d), prs = personalRecords(a, d);
     var list = [{ id: 'capa', fn: cardCover }];
+    if (d.podios.length) list.push({ id: 'podios', fn: cardPodiums });
     if (d.fin.length) list.push({ id: 'numeros', fn: cardNumbers });
     if (d.nProvas >= 2) list.push({ id: 'mes-a-mes', fn: cardCalendar });
     if (best || prs.length) list.push({ id: 'melhores-marcas', fn: function (ctx, a, d, i, t) { cardBest(ctx, a, d, i, t, best, prs); } });
@@ -962,15 +1139,26 @@
             '<div class="all-actions"><button type="button" class="btn btn-red" id="share-all">📲 Postar todos os cards</button></div>' +
             '<p class="share-status" id="share-status" aria-live="polite"></p>';
 
+    // pódios
+    if (d.podios.length) {
+      html += '<h2 class="section-title">Seus pódios</h2><p class="section-sub">' + d.podFaixa + ' na faixa etária · ' + d.podGeral + ' no geral.</p><ul class="races">';
+      html += d.podios.map(function (p) {
+        var cls = p.pos === 1 ? 'm1' : p.pos === 2 ? 'm2' : p.pos === 3 ? 'm3' : 'mx';
+        return '<li class="race"><div class="race-name"><span class="medal ' + cls + '">' + p.pos + 'º</span>' + esc(p.label) + '</div>' +
+          '<div class="race-meta">' + esc(fmtDate(p.r.event_date) + ' · ' + titleCase(p.r.event_name) + ' · ' + bucketLabel(p.r.bucket)) + '</div>' +
+          '<div class="race-time"><b>' + esc(fmtClock(p.r.net_s)) + '</b><span>' + (p.tipo === 'faixa' ? 'tempo líquido' : '') + '</span></div></li>';
+      }).join('') + '</ul>';
+    }
+
     // números
     var provTop = topShare(GLOBAL.provasArr, d.nProvas), kmTop = d.km ? topShare(GLOBAL.kmArr, d.km) : 100;
     var tiles = [
       { n: fmtInt(d.nProvas), l: plural(d.nProvas, 'Prova', 'Provas'), c: provTop <= 50 ? 'Top ' + fmtPct(provTop) + ' dos atletas' : '', hl: true },
       { n: fmtKm(d.km), l: 'Km cronometrados', c: kmTop <= 50 ? 'Top ' + fmtPct(kmTop) + ' em km' : '' },
-      { n: fmtDur(d.timeS), l: 'Correndo em prova', c: '' },
       { n: fmtInt(d.cities.length), l: plural(d.cities.length, 'Cidade', 'Cidades'), c: d.cities.slice(0, 2).join(', ') + (d.cities.length > 2 ? '…' : '') },
-      { n: fmtInt(a.podios_geral || 0), l: 'Pódios gerais', c: a.podios_categoria ? a.podios_categoria + ' na categoria' : '' },
-      { n: best ? best.r.rank_overall + 'º' : '—', l: 'Melhor colocação', c: best && best.t ? 'Top ' + fmtPct(best.t.pct) + ' da prova' : '' }
+      { n: fmtInt(d.podFaixa), l: 'Pódios na faixa etária', c: faixaOuros(d) ? faixaOuros(d) + plural(faixaOuros(d), ' vez', ' vezes') + ' em 1º na faixa' : '', hl: d.podFaixa > 0 },
+      { n: fmtInt(d.podGeral), l: 'Pódios gerais', c: '' },
+      { n: best ? gpos(best.r) + 'º' : '—', l: 'Melhor colocação', c: best && best.t ? 'Top ' + fmtPct(best.t.pct) + ' da prova' : '' }
     ];
     html += '<h2 class="section-title">Seus números</h2><p class="section-sub">Comparado com os ' + fmtInt(GLOBAL.total) + ' atletas cronometrados pela Guará Crono em 2026.</p>';
     html += '<div class="stat-grid">' + tiles.map(function (t) {
@@ -998,11 +1186,13 @@
     html += '<h2 class="section-title">Todas as suas provas</h2><p class="section-sub">' + d.races.length + plural(d.races.length, ' resultado', ' resultados') + ' em 2026.</p><ul class="races">';
     html += d.races.slice().reverse().map(function (r) {
       var t = r.finished ? raceTopPct(r) : null;
-      var pos = r.rank_overall ? r.rank_overall + 'º geral' : '';
-      var tags = '<span class="tag">' + esc(bucketLabel(r.bucket)) + '</span>' + (t && t.pct <= 40 ? '<span class="tag red">Top ' + esc(fmtPct(t.pct)) + '</span>' : '');
+      var pos = gpos(r) ? gpos(r) + 'º geral' : '';
+      var tags = '<span class="tag">' + esc(bucketLabel(r.bucket)) + '</span>'
+        + (r._f && r._f.podium ? '<span class="tag gold">' + r._f.pos + 'º faixa</span>' : '')
+        + (r._g && r._g.podium ? '<span class="tag gold">Pódio geral</span>' : '') + (t && t.pct <= 40 ? '<span class="tag red">Top ' + esc(fmtPct(t.pct)) + '</span>' : '');
       return '<li class="race"><div class="race-name">' + esc(titleCase(r.event_name)) + '</div>' +
         '<div class="race-meta">' + tags + esc(fmtDate(r.event_date) + (cityName(r.event_place) ? ' · ' + cityName(r.event_place) : '')) + '</div>' +
-        '<div class="race-time"><b>' + (r.finished && r.net_s ? esc(fmtClock(r.net_s)) : '—') + '</b><span class="' + (r.rank_overall && r.rank_overall <= 3 ? 'podium' : '') + '">' + esc(pos || (r.finished ? '' : 'sem tempo')) + '</span></div></li>';
+        '<div class="race-time"><b>' + (r.finished && r.net_s ? esc(fmtClock(r.net_s)) : '—') + '</b><span class="' + (r._g && r._g.podium ? 'podium' : '') + '">' + esc(pos || (r.finished ? '' : 'sem tempo')) + '</span></div></li>';
     }).join('') + '</ul>';
 
     athleteView.innerHTML = html;
