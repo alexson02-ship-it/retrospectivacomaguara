@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Minha Retrospectiva 2026 · Guará Crono</title>
+<meta name="description" content="Busque seu nome e veja sua retrospectiva de corrida em 2026 cronometrada pela Guará Crono: provas, pódios, evolução de tempo por percurso e cards para baixar e compartilhar.">
+<meta property="og:title" content="Minha Retrospectiva 2026 · Guará Crono">
+<meta property="og:description" content="Busque seu nome e veja como foi o seu ano de corrida em 2026, cronometrado pela Guará Crono.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  /*
+    Layout: busca centralizada -> carrossel horizontal de cards-imagem (resumo do
+    ano + um card de evolução por percurso, cada um desenhado em canvas e
+    baixável como PNG) -> histórico completo em tabela.
+  */
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+
+  :root {
+    --bg: #faf6ef;
+    --fg: #1d1a14;
+    --fg-muted: #6b6253;
+    --panel: #ffffff;
+    --border: #e7dfcf;
+    --accent: #d9631e;
+    --accent-2: #1f6f5c;
+    --gold: #c89a2c;
+    --card-grad-1: #1f2a24;
+    --card-grad-2: #0e3b30;
+    --card-fg: #faf6ef;
+    --shadow: 0 1px 2px rgba(29,26,20,.06), 0 8px 24px rgba(29,26,20,.08);
+    --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+    --font-body: "Inter", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15120d;
+      --fg: #f4ede1;
+      --fg-muted: #a89d87;
+      --panel: #201b14;
+      --border: #39311f;
+      --accent: #f07c3a;
+      --accent-2: #3fae93;
+      --gold: #e3bb55;
+      --card-grad-1: #14201b;
+      --card-grad-2: #0a2a21;
+      --card-fg: #f4ede1;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.4);
+      color-scheme: dark;
+    }
+  }
+  body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px; }
+  .page {
+    max-width: 640px; margin: 0 auto;
+    padding: calc(28px + env(safe-area-inset-top,0px)) max(16px, env(safe-area-inset-left,0px)) 48px max(16px, env(safe-area-inset-right,0px));
+  }
+  .eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--fg-muted); margin: 0 0 6px; text-align: center; }
+  h1.title { font-family: var(--font-display); font-weight: 600; font-size: clamp(32px, 9vw, 52px); text-align: center; margin: 0 0 10px; text-wrap: balance; line-height: 0.95; }
+  p.sub { text-align: center; color: var(--fg-muted); margin: 0 auto 28px; max-width: 46ch; font-size: 15px; }
+
+  .search-wrap { position: relative; margin: 0 auto 8px; max-width: 480px; }
+  .search-input {
+    width: 100%; font: inherit; font-size: 17px; padding: 14px 44px 14px 16px;
+    border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--fg);
+  }
+  .search-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .search-icon { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--fg-muted); pointer-events: none; }
+  .search-hint { text-align: center; font-size: 12.5px; color: var(--fg-muted); margin: 8px 0 0; min-height: 1.2em; }
+
+  .results-list { list-style: none; margin: 10px auto 0; padding: 0; max-width: 480px; display: grid; gap: 6px; }
+  .result-item button {
+    width: 100%; text-align: left; font: inherit; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 14px; color: var(--fg); cursor: pointer;
+  }
+  .result-item button:hover, .result-item button:focus-visible { border-color: var(--accent); }
+  .result-name { font-weight: 600; }
+  .result-meta { font-size: 12.5px; color: var(--fg-muted); }
+
+  #profile-view { margin-top: 28px; }
+  #profile-view[hidden] { display: none; }
+  .back-link { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; font: inherit; color: var(--fg-muted); cursor: pointer; padding: 6px 0; margin-bottom: 14px; }
+  .back-link:hover { color: var(--accent); }
+
+  /* Carrossel de cards-imagem */
+  .carousel-wrap { margin: 0 -16px; padding: 0 16px; }
+  .carousel-track {
+    display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory;
+    padding: 4px 0 10px; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+  }
+  .carousel-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .slide { flex: 0 0 76%; max-width: 320px; min-width: 0; scroll-snap-align: center; }
+  .slide-canvas-wrap { position: relative; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); background: var(--panel); }
+  .slide canvas { width: 100%; height: auto; display: block; }
+  .slide-actions { display: flex; justify-content: center; margin-top: 10px; }
+  .dl-btn {
+    display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 13px; font-weight: 600;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px;
+    color: var(--fg); cursor: pointer;
+  }
+  .dl-btn:hover, .dl-btn:focus-visible { border-color: var(--accent); color: var(--accent); }
+  .dl-btn[disabled] { opacity: .55; cursor: default; }
+
+  .carousel-nav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 4px; }
+  .car-arrow {
+    width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border); background: var(--panel);
+    color: var(--fg); font-size: 16px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .car-arrow:hover, .car-arrow:focus-visible { border-color: var(--accent); color: var(--accent); }
+  .car-arrow[disabled] { opacity: .35; cursor: default; }
+  .car-dots { display: flex; gap: 6px; }
+  .car-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border); border: none; padding: 0; cursor: pointer; }
+  .car-dot[aria-current="true"] { background: var(--accent); }
+  .carousel-status { text-align: center; font-size: 12px; color: var(--fg-muted); min-height: 1.4em; margin-top: 6px; }
+
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 7px 12px;
+  }
+  .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+
+  .section-label { font-family: var(--font-display); font-size: 20px; margin: 30px 0 10px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+  table.races { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 480px; }
+  table.races th, table.races td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  table.races th { color: var(--fg-muted); font-weight: 600; background: var(--panel); position: sticky; top: 0; }
+  table.races td.pos-podium { color: var(--accent); font-weight: 700; }
+  table.races tbody tr:last-child td { border-bottom: none; }
+
+  .empty-state { text-align: center; color: var(--fg-muted); font-size: 14px; margin-top: 18px; }
+  .share-hint { text-align: center; font-size: 12.5px; color: var(--fg-muted); margin: 14px 0 0; }
+  footer.site-footer { text-align: center; font-size: 12px; color: var(--fg-muted); margin-top: 56px; }
+  footer.site-footer a { color: inherit; }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <p class="eyebrow">Guará Crono · Cronometragem</p>
+  <h1 class="title">Sua retrospectiva<br>de corrida em 2026</h1>
+  <p class="sub">Digite seu nome como ele aparece na inscrição das provas para ver como foi o seu ano cronometrado pela Guará Crono.</p>
+
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="text" placeholder="Digite seu nome..." autocomplete="off" aria-label="Buscar atleta pelo nome">
+    <span class="search-icon" aria-hidden="true">🔍</span>
+  </div>
+  <p class="search-hint" id="search-hint"></p>
+  <ul class="results-list" id="results-list"></ul>
+
+  <div id="profile-view" hidden></div>
+
+  <footer class="site-footer">Guará Crono · <a href="https://guaracrono.com.br" target="_blank" rel="noopener">guaracrono.com.br</a></footer>
+</div>
+
+<script>
+(function () {
+  var DATA = null, DATA_PROMISE = null;
+  var byName = null; // nome_norm -> key
+
+  function normName(s) {
+    return (s || '')
+      .normalize('NFKD').replace(/[̀-ͯ]/g, '')
+      .toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function slugify(nomeNorm) {
+    return nomeNorm.toLowerCase().replace(/\s+/g, '-');
+  }
+  function fmtInt(n) { return (n || 0).toLocaleString('pt-BR'); }
+
+  function loadData() {
+    if (DATA_PROMISE) return DATA_PROMISE;
+    DATA_PROMISE = fetch('athletes.json').then(function (r) { return r.json(); }).then(function (json) {
+      DATA = json;
+      byName = Object.keys(DATA);
+      return DATA;
+    });
+    return DATA_PROMISE;
+  }
+  loadData();
+
+  var searchInput = document.getElementById('search-input');
+  var resultsList = document.getElementById('results-list');
+  var searchHint = document.getElementById('search-hint');
+  var profileView = document.getElementById('profile-view');
+
+  function clearResults() { resultsList.replaceChildren(); }
+
+  function renderResults(query) {
+    clearResults();
+    if (!DATA) { searchHint.textContent = 'Carregando base de atletas…'; return; }
+    var q = normName(query);
+    if (q.length < 2) { searchHint.textContent = ''; return; }
+    var matches = [];
+    for (var i = 0; i < byName.length; i++) {
+      var key = byName[i];
+      if (key.indexOf(q) !== -1) {
+        matches.push(key);
+        if (matches.length >= 30) break;
+      }
+    }
+    if (!matches.length) {
+      searchHint.textContent = 'Nenhum atleta encontrado com esse nome nas provas cronometradas de 2026.';
+      return;
+    }
+    searchHint.textContent = matches.length === 1 ? '1 atleta encontrado' : (matches.length >= 30 ? 'Mostrando os 30 primeiros resultados' : matches.length + ' atletas encontrados');
+    var items = matches.slice(0, 30).map(function (key) {
+      var a = DATA[key];
+      var li = document.createElement('li');
+      li.className = 'result-item';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      var nameDiv = document.createElement('div'); nameDiv.className = 'result-name'; nameDiv.textContent = a.nome;
+      var metaDiv = document.createElement('div'); metaDiv.className = 'result-meta';
+      metaDiv.textContent = (a.cidade ? a.cidade + ' · ' : '') + a.n_provas + (a.n_provas === 1 ? ' prova em 2026' : ' provas em 2026');
+      btn.append(nameDiv, metaDiv);
+      btn.addEventListener('click', function () { location.hash = slugify(key); });
+      li.appendChild(btn);
+      return li;
+    });
+    resultsList.replaceChildren.apply(resultsList, items);
+  }
+
+  var debounceTimer = null;
+  searchInput.addEventListener('input', function () {
+    clearTimeout(debounceTimer);
+    var val = searchInput.value;
+    debounceTimer = setTimeout(function () { renderResults(val); }, 120);
+  });
+
+  function fmtTimeShort(t) {
+    if (!t) return '—';
+    var m = t.match(/^(\d{2}):(\d{2}):(\d{2})/);
+    if (!m) return t;
+    if (m[1] === '00') return m[2] + ':' + m[3];
+    return m[1] + ':' + m[2] + ':' + m[3];
+  }
+  function fmtSecsShort(s) {
+    if (s == null) return '—';
+    s = Math.round(s);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    var mm = m.toString().padStart(2, '0');
+    var ss = sec.toString().padStart(2, '0');
+    return h > 0 ? (h + ':' + mm + ':' + ss) : (m + ':' + ss);
+  }
+  function fmtDateBr(s) {
+    if (!s) return '—';
+    var p = s.split('-');
+    if (p.length !== 3) return s;
+    return p[2] + '/' + p[1] + '/' + p[0];
+  }
+  function fmtDateShort(s) {
+    if (!s) return '';
+    var p = s.split('-');
+    if (p.length !== 3) return s;
+    return p[2] + '/' + p[1];
+  }
+
+  function buildBadges(a) {
+    var badges = [];
+    if (a.podios_geral > 0) badges.push((a.podios_geral === 1 ? '1 pódio geral' : a.podios_geral + ' pódios gerais'));
+    if (a.podios_categoria > 0) badges.push((a.podios_categoria === 1 ? '1 pódio de categoria' : a.podios_categoria + ' pódios de categoria'));
+    if (a.n_provas >= 10) badges.push('Presença de peso: ' + a.n_provas + ' provas no ano');
+    else if (a.n_provas >= 5) badges.push(a.n_provas + ' provas no ano');
+    if (a.evolucoes && a.evolucoes.length) {
+      var best = a.evolucoes[0];
+      if (best.pct_improvement > 0) badges.push('Evoluiu ' + best.pct_improvement.toFixed(0) + '% no ' + best.bucket);
+    }
+    var bucketsRun = Object.keys(a.melhores_tempos || {});
+    if (bucketsRun.length >= 3) badges.push('Correu ' + bucketsRun.length + ' distâncias diferentes');
+    return badges;
+  }
+
+  // ---------------------------------------------------------------------
+  // Carrossel de cards-imagem (canvas) — cada card é desenhado em alta
+  // resolução (1080x1350, proporção 4:5) para ficar nítido quando baixado,
+  // e exibido em escala menor dentro do carrossel.
+  // ---------------------------------------------------------------------
+  var SLIDE_W = 1080, SLIDE_H = 1350;
+  var EVO_PALETTE = [
+    { a: '#d9631e', g1: '#241a12', g2: '#3b1f0e' },
+    { a: '#1f6f5c', g1: '#14201b', g2: '#0a2a21' },
+    { a: '#3a6fb0', g1: '#121a24', g2: '#0c2338' },
+    { a: '#b0455c', g1: '#24121a', g2: '#330f1c' },
+    { a: '#8a7a2c', g1: '#1f1c12', g2: '#332b0a' },
+    { a: '#5c4fb0', g1: '#181228', g2: '#1f0f38' },
+  ];
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function fitFontSize(ctx, text, maxWidth, maxPx, minPx, weight, family) {
+    var size = maxPx;
+    while (size > minPx) {
+      ctx.font = weight + ' ' + size + 'px ' + family;
+      if (ctx.measureText(text).width <= maxWidth) break;
+      size -= 2;
+    }
+    return size;
+  }
+
+  function shadeMix(hex, base, amt) {
+    function h2r(h) { h = h.replace('#', ''); return [parseInt(h.substr(0,2),16), parseInt(h.substr(2,2),16), parseInt(h.substr(4,2),16)]; }
+    var a = h2r(hex), b = h2r(base);
+    var r = Math.round(a[0]*amt + b[0]*(1-amt));
+    var g = Math.round(a[1]*amt + b[1]*(1-amt));
+    var bl = Math.round(a[2]*amt + b[2]*(1-amt));
+    return 'rgb(' + r + ',' + g + ',' + bl + ')';
+  }
+
+  function drawCardChrome(ctx, grad1, grad2, accent) {
+    var g = ctx.createRadialGradient(SLIDE_W * 0.12, SLIDE_H * -0.08, 40, SLIDE_W * 0.5, SLIDE_H * 0.55, SLIDE_W * 1.15);
+    g.addColorStop(0, shadeMix(accent, grad2, 0.32));
+    g.addColorStop(0.45, grad2);
+    g.addColorStop(1, grad1);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
+  }
+
+  function drawFooter(ctx, accent) {
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '600 22px Inter, sans-serif';
+    ctx.fillStyle = 'rgba(250,246,239,.6)';
+    ctx.fillText('GUARACRONO.COM.BR', 64, SLIDE_H - 56);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = accent;
+    ctx.fillText('#RETROSPECTIVA2026', SLIDE_W - 64, SLIDE_H - 56);
+  }
+
+  function wrapCenter(ctx, text, cx, y, maxWidth, lineHeight) {
+    var words = text.split(' ');
+    var line = '', lines = [];
+    for (var i = 0; i < words.length; i++) {
+      var test = line ? line + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = words[i]; }
+      else line = test;
+    }
+    if (line) lines.push(line);
+    lines.forEach(function (l, i) { ctx.fillText(l, cx, y + i * lineHeight); });
+    return y + lines.length * lineHeight;
+  }
+
+  function buildHighlightInfo(a) {
+    if (a.evolucoes && a.evolucoes.length && a.evolucoes[0].pct_improvement > 0) {
+      var e = a.evolucoes[0];
+      return 'Maior evolução: ' + e.bucket + ', ' + fmtTimeShort(e.first_time) + ' → ' + fmtTimeShort(e.last_time) + ' (' + e.pct_improvement.toFixed(0) + '% mais rápido)';
+    }
+    if (a.podios_geral > 0) return 'Subiu ao pódio geral em ' + a.podios_geral + (a.podios_geral === 1 ? ' prova' : ' provas') + ' em 2026';
+    return a.n_provas + (a.n_provas === 1 ? ' prova cronometrada em 2026' : ' provas cronometradas em 2026');
+  }
+
+  function drawOverviewSlide(canvas, a) {
+    var ctx = canvas.getContext('2d');
+    var accent = '#d9631e';
+    drawCardChrome(ctx, '#1f2a24', '#0e3b30', accent);
+
+    ctx.fillStyle = 'rgba(250,246,239,.78)';
+    ctx.font = '600 28px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.letterSpacing = '6px';
+    ctx.fillText('RETROSPECTIVA GUARÁ CRONO', SLIDE_W / 2, 150);
+    ctx.letterSpacing = '0px';
+
+    var nameSize = fitFontSize(ctx, a.nome, SLIDE_W - 140, 84, 46, '600', 'Barlow Condensed, sans-serif');
+    ctx.fillStyle = '#faf6ef';
+    ctx.font = '600 ' + nameSize + 'px Barlow Condensed, sans-serif';
+    ctx.fillText(a.nome, SLIDE_W / 2, 250);
+
+    ctx.font = '400 30px Inter, sans-serif';
+    ctx.fillStyle = 'rgba(250,246,239,.7)';
+    var cityTxt = a.cidade ? (a.cidade + (a.estado ? '/' + a.estado : '')) : 'Temporada 2026';
+    ctx.fillText(cityTxt, SLIDE_W / 2, 296);
+
+    // grade de estatísticas
+    var stats = [
+      { n: a.n_provas, l: 'Provas em 2026' },
+      { n: a.podios_geral, l: 'Pódios geral' },
+      { n: a.podios_categoria, l: 'Pódios categoria' },
+      { n: Object.keys(a.melhores_tempos || {}).filter(function(b){return b!=='KIDS';}).length, l: 'Percursos diferentes' },
+    ];
+    var gx = [SLIDE_W * 0.27, SLIDE_W * 0.73];
+    var gy = [420, 560];
+    stats.forEach(function (s, i) {
+      var x = gx[i % 2], y = gy[Math.floor(i / 2)];
+      ctx.font = '600 92px Barlow Condensed, sans-serif';
+      ctx.fillStyle = '#faf6ef';
+      ctx.fillText(fmtInt(s.n), x, y);
+      ctx.font = '500 24px Inter, sans-serif';
+      ctx.fillStyle = 'rgba(250,246,239,.65)';
+      ctx.fillText(s.l, x, y + 36);
+    });
+
+    // destaque
+    var boxY = 690, boxH = 150;
+    ctx.fillStyle = 'rgba(255,255,255,.08)';
+    roundRect(ctx, 64, boxY, SLIDE_W - 128, boxH, 20);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.18)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, 64, boxY, SLIDE_W - 128, boxH, 20);
+    ctx.stroke();
+    ctx.fillStyle = '#faf6ef';
+    ctx.font = '400 30px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    wrapCenter(ctx, buildHighlightInfo(a), SLIDE_W / 2, boxY + 56, SLIDE_W - 200, 40);
+
+    // badges — encolhe a fonte (e, se ainda não couber, descarta o último
+    // badge) até a fileira caber na largura do card
+    var badges = buildBadges(a).slice(0, 3);
+    var by = 920, maxRowW = SLIDE_W - 128;
+    var badgeFont = 26, widths, totalW;
+    while (badges.length) {
+      ctx.font = '600 ' + badgeFont + 'px Inter, sans-serif';
+      widths = badges.map(function (b) { return ctx.measureText(b).width + 48; });
+      totalW = widths.reduce(function (s, w) { return s + w + 16; }, -16);
+      if (totalW <= maxRowW || (badgeFont <= 18 && badges.length === 1)) break;
+      if (badgeFont > 18) badgeFont -= 2;
+      else badges = badges.slice(0, -1);
+    }
+    var bx = SLIDE_W / 2 - totalW / 2;
+    badges.forEach(function (b, i) {
+      var w = widths[i];
+      var bh = badgeFont + 30;
+      ctx.fillStyle = 'rgba(255,255,255,.1)';
+      roundRect(ctx, bx, by, w, bh, bh / 2);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.arc(bx + 24, by + bh / 2, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#faf6ef';
+      ctx.textAlign = 'left';
+      ctx.fillText(b, bx + 42, by + bh / 2 + badgeFont * 0.33);
+      bx += w + 16;
+    });
+    ctx.textAlign = 'center';
+
+    drawFooter(ctx, accent);
+  }
+
+  function getBucketPoints(a, bucket) {
+    return (a.corridas || [])
+      .filter(function (c) { return c.bucket === bucket && c.finished && !c.implausible && c.net_s; })
+      .sort(function (x, y) { return (x.event_date || '').localeCompare(y.event_date || '') || x.event_name.localeCompare(y.event_name); });
+  }
+
+  function drawEvolutionSlide(canvas, a, evo, idx) {
+    var ctx = canvas.getContext('2d');
+    var pal = EVO_PALETTE[idx % EVO_PALETTE.length];
+    drawCardChrome(ctx, pal.g1, pal.g2, pal.a);
+
+    var points = getBucketPoints(a, evo.bucket);
+    if (!points.length) points = [
+      { net_s: 0, event_date: evo.first_date, event_name: evo.first_event },
+      { net_s: 0, event_date: evo.last_date, event_name: evo.last_event },
+    ];
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(250,246,239,.78)';
+    ctx.font = '600 26px Inter, sans-serif';
+    ctx.letterSpacing = '5px';
+    ctx.fillText('EVOLUÇÃO NO ' + evo.bucket, SLIDE_W / 2, 140);
+    ctx.letterSpacing = '0px';
+
+    var nameSize = fitFontSize(ctx, a.nome, SLIDE_W - 160, 48, 30, '600', 'Barlow Condensed, sans-serif');
+    ctx.fillStyle = 'rgba(250,246,239,.9)';
+    ctx.font = '600 ' + nameSize + 'px Barlow Condensed, sans-serif';
+    ctx.fillText(a.nome, SLIDE_W / 2, 196);
+
+    var pct = evo.pct_improvement;
+    var pctTxt = (pct >= 0 ? '+' : '') + pct.toFixed(0) + '%';
+    var pctLabel = pct >= 0 ? 'mais rápido' : 'mais devagar';
+    ctx.fillStyle = '#faf6ef';
+    ctx.font = '700 150px Barlow Condensed, sans-serif';
+    ctx.fillText(pctTxt, SLIDE_W / 2, 350);
+    ctx.font = '500 32px Inter, sans-serif';
+    ctx.fillStyle = pal.a;
+    ctx.fillText(pctLabel.toUpperCase(), SLIDE_W / 2, 396);
+
+    // gráfico de progressão
+    var chX = 70, chY = 560, chW = SLIDE_W - 140, chH = 340;
+    var vals = points.map(function (p) { return p.net_s; });
+    var minV = Math.min.apply(null, vals), maxV = Math.max.apply(null, vals);
+    if (minV === maxV) { minV -= 60; maxV += 60; }
+    // margem extra em cima/embaixo para os rótulos de tempo das pontas não colidirem com a linha
+    var pad = (maxV - minV) * 0.45 + 20;
+    minV -= pad; maxV += pad;
+
+    // grades horizontais (sem rótulo numérico, só guia visual, para não
+    // colidir com os rótulos de tempo da primeira/última corrida)
+    ctx.strokeStyle = 'rgba(255,255,255,.10)';
+    ctx.lineWidth = 2;
+    for (var gi = 1; gi <= 2; gi++) {
+      var gy2 = chY + chH - (chH * gi / 3);
+      ctx.beginPath(); ctx.moveTo(chX, gy2); ctx.lineTo(chX + chW, gy2); ctx.stroke();
+    }
+
+    // linha de progressão
+    var xs = points.map(function (p, i) { return chX + (points.length > 1 ? chW * i / (points.length - 1) : chW / 2); });
+    var ys = points.map(function (p) { return chY + chH - chH * (p.net_s - minV) / (maxV - minV); });
+
+    if (points.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(xs[0], ys[0]);
+      for (var i = 1; i < xs.length; i++) ctx.lineTo(xs[i], ys[i]);
+      ctx.lineTo(xs[xs.length - 1], chY + chH);
+      ctx.lineTo(xs[0], chY + chH);
+      ctx.closePath();
+      var fillGrad = ctx.createLinearGradient(0, chY, 0, chY + chH);
+      fillGrad.addColorStop(0, shadeMix(pal.a, pal.g2, 0.35));
+      fillGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fillGrad;
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(xs[0], ys[0]);
+    for (var j = 1; j < xs.length; j++) ctx.lineTo(xs[j], ys[j]);
+    ctx.strokeStyle = pal.a;
+    ctx.lineWidth = 6;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    xs.forEach(function (x, i) {
+      var isEnd = (i === 0 || i === xs.length - 1);
+      ctx.beginPath();
+      ctx.arc(x, ys[i], isEnd ? 12 : 7, 0, Math.PI * 2);
+      ctx.fillStyle = isEnd ? '#faf6ef' : pal.a;
+      ctx.fill();
+      if (isEnd) {
+        ctx.strokeStyle = pal.a; ctx.lineWidth = 5; ctx.stroke();
+      }
+    });
+
+    // rótulos primeira/última
+    ctx.textAlign = 'left';
+    ctx.font = '600 30px Inter, sans-serif';
+    ctx.fillStyle = '#faf6ef';
+    ctx.fillText(fmtTimeShort(evo.first_time), xs[0] - 8, ys[0] - 24);
+    ctx.font = '400 20px Inter, sans-serif';
+    ctx.fillStyle = 'rgba(250,246,239,.6)';
+    ctx.fillText(fmtDateShort(points[0].event_date), xs[0] - 8, ys[0] + 42);
+
+    ctx.textAlign = 'right';
+    ctx.font = '600 30px Inter, sans-serif';
+    ctx.fillStyle = '#faf6ef';
+    ctx.fillText(fmtTimeShort(evo.last_time), xs[xs.length - 1] + 8, ys[ys.length - 1] - 24);
+    ctx.font = '400 20px Inter, sans-serif';
+    ctx.fillStyle = 'rgba(250,246,239,.6)';
+    ctx.fillText(fmtDateShort(points[points.length - 1].event_date), xs[xs.length - 1] + 8, ys[ys.length - 1] + 42);
+
+    ctx.textAlign = 'center';
+    ctx.font = '500 26px Inter, sans-serif';
+    ctx.fillStyle = 'rgba(250,246,239,.55)';
+    ctx.fillText(points.length + (points.length === 1 ? ' corrida no ' : ' corridas no ') + evo.bucket + ' em 2026', SLIDE_W / 2, chY + chH + 70);
+
+    drawFooter(ctx, pal.a);
+  }
+
+  function buildSlides(a) {
+    var slides = [{ kind: 'overview' }];
+    (a.evolucoes || []).slice(0, 6).forEach(function (evo) {
+      slides.push({ kind: 'evolution', evo: evo });
+    });
+    return slides;
+  }
+
+  function slideFilename(a, slide, idx) {
+    var base = slugify(a.nome_norm);
+    if (slide.kind === 'overview') return 'retrospectiva-2026-' + base + '.png';
+    return 'evolucao-' + slide.evo.bucket.toLowerCase() + '-' + base + '.png';
+  }
+
+  function renderCarousel(a) {
+    var slides = buildSlides(a);
+    var wrap = document.createElement('div');
+    wrap.className = 'carousel-wrap';
+    var track = document.createElement('div');
+    track.className = 'carousel-track';
+    track.tabIndex = 0;
+    track.setAttribute('role', 'region');
+    track.setAttribute('aria-label', 'Cards da retrospectiva, deslize para ver mais');
+
+    slides.forEach(function (slide, i) {
+      var slideDiv = document.createElement('div');
+      slideDiv.className = 'slide';
+      slideDiv.dataset.idx = i;
+      var cwrap = document.createElement('div');
+      cwrap.className = 'slide-canvas-wrap';
+      var canvas = document.createElement('canvas');
+      canvas.width = SLIDE_W; canvas.height = SLIDE_H;
+      cwrap.appendChild(canvas);
+      var actions = document.createElement('div');
+      actions.className = 'slide-actions';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dl-btn';
+      btn.innerHTML = '⬇ Baixar imagem';
+      btn.addEventListener('click', function () { handleDownload(canvas, slideFilename(a, slide, i), btn); });
+      actions.appendChild(btn);
+      slideDiv.appendChild(cwrap);
+      slideDiv.appendChild(actions);
+      track.appendChild(slideDiv);
+
+      if (slide.kind === 'overview') drawOverviewSlide(canvas, a);
+      else drawEvolutionSlide(canvas, a, slide.evo, i - 1);
+    });
+
+    wrap.appendChild(track);
+
+    var nav = document.createElement('div');
+    nav.className = 'carousel-nav';
+    var prevBtn = document.createElement('button');
+    prevBtn.type = 'button'; prevBtn.className = 'car-arrow'; prevBtn.setAttribute('aria-label', 'Card anterior'); prevBtn.textContent = '‹';
+    var dots = document.createElement('div');
+    dots.className = 'car-dots';
+    var dotEls = slides.map(function (_, i) {
+      var d = document.createElement('button');
+      d.type = 'button'; d.className = 'car-dot'; d.setAttribute('aria-label', 'Ir para card ' + (i + 1));
+      d.addEventListener('click', function () { goToSlide(i); });
+      dots.appendChild(d);
+      return d;
+    });
+    var nextBtn = document.createElement('button');
+    nextBtn.type = 'button'; nextBtn.className = 'car-arrow'; nextBtn.setAttribute('aria-label', 'Próximo card'); nextBtn.textContent = '›';
+    nav.append(prevBtn, dots, nextBtn);
+    wrap.appendChild(nav);
+
+    var status = document.createElement('p');
+    status.className = 'carousel-status';
+    status.setAttribute('aria-live', 'polite');
+    wrap.appendChild(status);
+
+    var current = 0;
+    function updateUi() {
+      dotEls.forEach(function (d, i) { d.setAttribute('aria-current', i === current ? 'true' : 'false'); });
+      prevBtn.disabled = current === 0;
+      nextBtn.disabled = current === slides.length - 1;
+    }
+    function goToSlide(i) {
+      i = Math.max(0, Math.min(slides.length - 1, i));
+      current = i;
+      var el = track.children[i];
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      updateUi();
+    }
+    prevBtn.addEventListener('click', function () { goToSlide(current - 1); });
+    nextBtn.addEventListener('click', function () { goToSlide(current + 1); });
+    track.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowRight') { goToSlide(current + 1); ev.preventDefault(); }
+      else if (ev.key === 'ArrowLeft') { goToSlide(current - 1); ev.preventDefault(); }
+    });
+    var scrollTimer = null;
+    track.addEventListener('scroll', function () {
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(function () {
+        var trackRect = track.getBoundingClientRect();
+        var centerX = trackRect.left + trackRect.width / 2;
+        var closest = 0, closestDist = Infinity;
+        Array.prototype.forEach.call(track.children, function (el, i) {
+          var r = el.getBoundingClientRect();
+          var dist = Math.abs((r.left + r.right) / 2 - centerX);
+          if (dist < closestDist) { closestDist = dist; closest = i; }
+        });
+        current = closest;
+        updateUi();
+      }, 100);
+    });
+    updateUi();
+
+    if (slides.length <= 1) { nav.style.display = 'none'; }
+
+    // Download: num site estático normal (fora do sandbox de artefato) um
+    // <a download> com blob URL funciona direto, sem precisar de nenhuma
+    // capability especial.
+    function handleDownload(canvas, filename, btn) {
+      btn.disabled = true;
+      var prevLabel = btn.innerHTML;
+      btn.innerHTML = 'Preparando…';
+      canvas.toBlob(function (blob) {
+        if (!blob) {
+          status.textContent = 'Não foi possível gerar a imagem agora. Tente de novo.';
+          btn.innerHTML = prevLabel;
+          btn.disabled = false;
+          return;
+        }
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        status.textContent = 'Imagem baixada! Agora é só postar nos stories 🎉';
+        btn.innerHTML = prevLabel;
+        btn.disabled = false;
+      }, 'image/png');
+    }
+
+    return wrap;
+  }
+
+  function renderProfile(key) {
+    var a = DATA[key];
+    if (!a) { profileView.hidden = true; return; }
+    var badges = buildBadges(a);
+
+    profileView.replaceChildren();
+    var backBtn = document.createElement('button');
+    backBtn.className = 'back-link'; backBtn.id = 'back-btn'; backBtn.textContent = '← Buscar outro atleta';
+    backBtn.addEventListener('click', function () { location.hash = ''; });
+    profileView.appendChild(backBtn);
+
+    profileView.appendChild(renderCarousel(a));
+
+    if (badges.length) {
+      var badgesWrap = document.createElement('div');
+      badgesWrap.className = 'badges';
+      badgesWrap.innerHTML = badges.map(function (b) { return '<span class="badge"><span class="dot"></span>' + escHtml(b) + '</span>'; }).join('');
+      profileView.appendChild(badgesWrap);
+    }
+
+    var hint = document.createElement('p');
+    hint.className = 'share-hint';
+    hint.textContent = 'Deslize o carrossel e toque em "Baixar imagem" em cada card para postar no Instagram 😉';
+    profileView.appendChild(hint);
+
+    var sectionLabel = document.createElement('h3');
+    sectionLabel.className = 'section-label';
+    sectionLabel.textContent = 'Suas provas em 2026';
+    profileView.appendChild(sectionLabel);
+
+    var tableHolder = document.createElement('div');
+    tableHolder.innerHTML = renderRacesTable(a.corridas);
+    profileView.appendChild(tableHolder.firstElementChild || tableHolder);
+
+    profileView.hidden = false;
+    document.getElementById('search-input').closest('.page').scrollIntoView({ block: 'start' });
+    window.scrollTo(0, 0);
+  }
+
+  function escHtml(s) {
+    var d = document.createElement('div');
+    d.textContent = s || '';
+    return d.innerHTML;
+  }
+
+  function renderRacesTable(corridas) {
+    if (!corridas || !corridas.length) return '<p class="empty-state">Nenhuma prova encontrada.</p>';
+    var rows = corridas.slice().sort(function (x, y) { return (y.event_date || '').localeCompare(x.event_date || ''); });
+    var trs = rows.map(function (r) {
+      var posTxt = r.rank_overall ? ('' + r.rank_overall + 'º geral') : '—';
+      var podiumClass = (r.rank_overall && r.rank_overall <= 3) ? ' class="pos-podium"' : '';
+      var dateTxt = fmtDateBr(r.event_date);
+      return '<tr>'
+        + '<td>' + dateTxt + '</td>'
+        + '<td>' + escHtml(r.event_name) + '</td>'
+        + '<td>' + escHtml(r.bucket) + '</td>'
+        + '<td>' + (r.finished ? escHtml(r.net_time) : 'DNF') + '</td>'
+        + '<td' + podiumClass + '>' + posTxt + '</td>'
+        + '</tr>';
+    }).join('');
+    return '<div class="table-wrap"><table class="races">'
+      + '<thead><tr><th>Data</th><th>Prova</th><th>Percurso</th><th>Tempo líquido</th><th>Posição</th></tr></thead>'
+      + '<tbody>' + trs + '</tbody></table></div>';
+  }
+
+  function handleHash() {
+    var key = decodeURIComponent((location.hash || '').replace(/^#/, ''));
+    if (!key) { profileView.hidden = true; profileView.replaceChildren(); return; }
+    loadData().then(function () {
+      var found = byName.find(function (k) { return slugify(k) === key; });
+      if (found) renderProfile(found);
+      else { profileView.hidden = true; }
+    });
+  }
+  window.addEventListener('hashchange', handleHash);
+  loadData().then(handleHash);
+})();
+</script>
+</body>
+</html>
