@@ -502,13 +502,16 @@
     KEYS.forEach(function (k) {
       STATS[k].races.forEach(function (r) {
         if (!('og' in r)) return;
+        // gd/fd: premiação informada pela organização (geral e faixa) para a prova
+        if (!r._g && r.gd != null && r.og) r._g = { pos: r.og, n: 0, depth: r.gd, podium: false, sexo: r.sexo || '' };
         if (!r._g) { r._g = null; r._f = null; return; }
-        var depth = geralDepth(r.event_id, r.bucket) || GERAL_PADRAO;
+        var depth = r.gd != null ? r.gd : (geralDepth(r.event_id, r.bucket) || GERAL_PADRAO);
+        var fdepth = r.fd != null ? r.fd : FAIXA_ATE;
         var isPod = r.og != null && r.og <= depth;
         r._g.podium = isPod;
         r._g.depth = depth;
         if (isPod) r._g.pos = r.og;
-        r._f = r.of ? { pos: r.of, cat: ageCat(r.ofc) || titleCase(r.ofc || ''), podium: r.of <= FAIXA_ATE } : null;
+        r._f = r.of ? { pos: r.of, cat: ageCat(r.ofc) || titleCase(r.ofc || ''), podium: r.of <= fdepth } : null;
         if (!bucketKm(r.bucket) && DIVISAO_FAIXA.test(normName(r.bucket)) && isPod) {
           r._f = { pos: r.og, cat: titleCase(r.bucket), podium: true };
           r._g.podium = false;
