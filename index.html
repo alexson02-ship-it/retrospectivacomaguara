@@ -393,7 +393,7 @@
   // Até onde cada prova premiou no geral, por percurso (km), tirado da
   // premiação publicada em guaracrono.com.br/resultados (quem ficou fora da
   // faixa etária por ter sido premiado no geral).
-  var GERAL_ATE = {"14ZFQ6K":{"5.5":3},"14B6OCR":{"3":5,"5":5},"N1E5GO":{"21":5},"1IVAB29":{"3":3,"5":5},"1W71HWB":{"5":5},"MDDMMY":{"5.3":5},"XW16B8":{"5":5},"XUZ5LG":{"5":5},"13ON8U0":{"5":5},"1MDZKLF":{"5":5,"16":5},"8TEIKA":{"10":5},"1KCZ89I":{"5":3},"1DDL9DU":{"4":3},"1UAJ20P":{"5":5},"1HDQB9Y":{"5":3},"1F2HG4":{"6":5},"GLUQ2V":{"5":5},"EOGDS9":{"5":5,"10":5},"1GC9LTQ":{"5":3},"1OH6MUI":{"5":5},"1819VQJ":{"6":5},"1R54JFF":{"5":5},"48LGJH":{"5":5},"18DLPUL":{"5":5},"1QOM7JW":{"3":5,"6":5},"OGJMY1":{"5":5},"17ZGZSR":{"5":3},"1J4344S":{"5":5},"WSVHMC":{"5":5}};
+  var GERAL_ATE = {"127ZXE2":{"3":5,"5":5},"14ZFQ6K":{"5.5":3},"14B6OCR":{"3":5,"5":5},"N1E5GO":{"21":5},"1IVAB29":{"3":3,"5":5},"1W71HWB":{"5":5},"MDDMMY":{"5.3":5},"XW16B8":{"5":5},"XUZ5LG":{"5":5},"13ON8U0":{"5":5},"1MDZKLF":{"5":5,"16":5},"8TEIKA":{"10":5},"1KCZ89I":{"5":3},"1DDL9DU":{"4":3},"1UAJ20P":{"5":5},"1HDQB9Y":{"5":3},"1F2HG4":{"6":5},"GLUQ2V":{"5":5},"EOGDS9":{"5":5,"10":5},"1GC9LTQ":{"5":3},"1OH6MUI":{"5":5},"1819VQJ":{"6":5},"1R54JFF":{"5":5},"48LGJH":{"5":5},"18DLPUL":{"5":5},"1QOM7JW":{"3":5,"6":5},"OGJMY1":{"5":5},"17ZGZSR":{"5":3},"1J4344S":{"5":5},"WSVHMC":{"5":5}};
   function geralDepth(ev, bucket) {
     var m = GERAL_ATE[ev], k = bucketKm(bucket);
     if (m && k != null && m[String(k)]) return m[String(k)];
