@@ -167,6 +167,7 @@
   .race-time b { display: block; font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1; }
   .race-time span { font-size: 12px; color: var(--muted); }
   .race-time .podium { color: var(--red); font-weight: 700; }
+  .race-time b.dsq { color: #8a8a8a; }
   .tag { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 7px; background: #222; color: #ddd; margin-right: 6px; }
   .tag.red { background: var(--red-soft); color: #ff6a60; }
   .tag.gold { background: rgba(247,211,92,.15); color: #f7d35c; }
@@ -385,10 +386,15 @@
   // ======================================================================
   var GERAL_PADRAO = 3;      // quando não sabemos até onde a prova premiou
   var FAIXA_ATE = 3;         // pódio de faixa etária: até o 3º
-  // Provas que premiaram até o 5º no geral (event_id). As que trazem a
-  // classificação oficial por faixa são detectadas sozinhas.
-  var GERAL_ATE_5 = {};
-  var GERAL_ATE_3 = {};
+  // Até onde cada prova premiou no geral, por percurso (km), tirado da
+  // premiação publicada em guaracrono.com.br/resultados (quem ficou fora da
+  // faixa etária por ter sido premiado no geral).
+  var GERAL_ATE = {"14ZFQ6K":{"5.5":3},"14B6OCR":{"3":5,"5":5},"N1E5GO":{"21":5},"1IVAB29":{"3":3,"5":5},"1W71HWB":{"5":5},"MDDMMY":{"5.3":5},"XW16B8":{"5":5},"XUZ5LG":{"5":5},"13ON8U0":{"5":5},"1MDZKLF":{"5":5,"16":5},"8TEIKA":{"10":5},"1KCZ89I":{"5":3},"1DDL9DU":{"4":3},"1UAJ20P":{"5":5},"1HDQB9Y":{"5":3},"1F2HG4":{"6":5},"GLUQ2V":{"5":5},"EOGDS9":{"5":5,"10":5},"1GC9LTQ":{"5":3},"1OH6MUI":{"5":5},"1819VQJ":{"6":5},"1R54JFF":{"5":5},"48LGJH":{"5":5},"18DLPUL":{"5":5},"1QOM7JW":{"3":5,"6":5},"OGJMY1":{"5":5},"17ZGZSR":{"5":3},"1J4344S":{"5":5},"WSVHMC":{"5":5}};
+  function geralDepth(ev, bucket) {
+    var m = GERAL_ATE[ev], k = bucketKm(bucket);
+    if (m && k != null && m[String(k)]) return m[String(k)];
+    return null;
+  }
 
   var DIVISAO_GERAL = /ELITE|OPEN|INICIANTE|PCD|ALUNO|PESAD|TURISMO/;
   var DIVISAO_FAIXA = /MASTER|JUNIOR|JUVENIL|IDOSO/;
@@ -434,12 +440,12 @@
       // posição geral por sexo
       var sexos = {};
       list.forEach(function (e) { (sexos[e.sexo] || (sexos[e.sexo] = [])).push(e); });
-      var depth = GERAL_ATE_5[ev] ? 5 : (GERAL_ATE_3[ev] ? 3 : GERAL_PADRAO);
+      var known = geralDepth(ev, bucket), depth = known || GERAL_PADRAO;
       Object.keys(sexos).forEach(function (s) {
         var arr = sexos[s];
         arr.sort(bySexo ? function (x, y) { return x.r.rank_overall - y.r.rank_overall; }
                         : function (x, y) { return x.r.net_s - y.r.net_s; });
-        if (official && !GERAL_ATE_5[ev] && !GERAL_ATE_3[ev]) {
+        if (official && !known) {
           // quem está fora da classificação por faixa foi premiado no geral
           var firstCat = arr.filter(function (e) { return e.r.rank_category != null; })[0];
           var pos = firstCat ? (bySexo ? firstCat.r.rank_overall : arr.indexOf(firstCat) + 1) : 4;
@@ -486,6 +492,27 @@
     });
   }
 
+  // Onde o site de resultados publicou a premiação (posição no geral e na
+  // faixa), ela vale mais do que o cálculo acima.
+  function applyOfficialAwards() {
+    KEYS.forEach(function (k) {
+      STATS[k].races.forEach(function (r) {
+        if (!('og' in r)) return;
+        if (!r._g) { r._g = null; r._f = null; return; }
+        var depth = geralDepth(r.event_id, r.bucket) || GERAL_PADRAO;
+        var isPod = r.og != null && r.og <= depth;
+        r._g.podium = isPod;
+        r._g.depth = depth;
+        if (isPod) r._g.pos = r.og;
+        r._f = r.of ? { pos: r.of, cat: ageCat(r.ofc) || titleCase(r.ofc || ''), podium: r.of <= FAIXA_ATE } : null;
+        if (!bucketKm(r.bucket) && DIVISAO_FAIXA.test(normName(r.bucket)) && isPod) {
+          r._f = { pos: r.og, cat: titleCase(r.bucket), podium: true };
+          r._g.podium = false;
+        }
+      });
+    });
+  }
+
   function podiumList(d) {
     var out = [];
     d.fin.forEach(function (r) {
@@ -501,6 +528,7 @@
     STATS = {};
     KEYS.forEach(function (k) { STATS[k] = derive(DATA[k]); });
     computePodiums();
+    applyOfficialAwards();
     var podGeralTotal = 0, podFaixaTotal = 0;
     KEYS.forEach(function (k) {
       var a = DATA[k], d = STATS[k];
@@ -1192,7 +1220,7 @@
         + (r._g && r._g.podium ? '<span class="tag gold">Pódio geral</span>' : '') + (t && t.pct <= 40 ? '<span class="tag red">Top ' + esc(fmtPct(t.pct)) + '</span>' : '');
       return '<li class="race"><div class="race-name">' + esc(titleCase(r.event_name)) + '</div>' +
         '<div class="race-meta">' + tags + esc(fmtDate(r.event_date) + (cityName(r.event_place) ? ' · ' + cityName(r.event_place) : '')) + '</div>' +
-        '<div class="race-time"><b>' + (r.finished && r.net_s ? esc(fmtClock(r.net_s)) : '—') + '</b><span class="' + (r._g && r._g.podium ? 'podium' : '') + '">' + esc(pos || (r.finished ? '' : 'sem tempo')) + '</span></div></li>';
+        '<div class="race-time"><b' + (r.status ? ' class="dsq"' : '') + '>' + (r.finished && r.net_s ? esc(fmtClock(r.net_s)) : (r.status === 'DSQ' ? 'DSQ' : r.status === 'DNF' ? 'DNF' : '—')) + '</b><span class="' + (r._g && r._g.podium ? 'podium' : '') + '">' + esc(pos || (r.status === 'DSQ' ? 'Desclassificado' : r.status === 'DNF' ? 'Não completou' : (r.finished ? '' : 'sem tempo'))) + '</span></div></li>';
     }).join('') + '</ul>';
 
     athleteView.innerHTML = html;
