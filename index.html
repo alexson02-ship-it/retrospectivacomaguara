@@ -299,9 +299,13 @@
       .replace(/^(.)/, function (c) { return c.toUpperCase(); });
   }
 
+  function ranRace(r) { return !!(r.finished || r.status); }
+
   // Calcula as estatísticas derivadas de um atleta
   function derive(a) {
-    var races = (a.corridas || []).slice().sort(function (x, y) {
+    // Só as provas que a pessoa largou de fato (com tempo, desclassificada ou
+    // que não completou); inscrição sem largada fica de fora.
+    var races = (a.corridas || []).filter(ranRace).sort(function (x, y) {
       return (x.event_date || '').localeCompare(y.event_date || '') || (x.event_name || '').localeCompare(y.event_name || '');
     });
     var fin = races.filter(function (r) { return r.finished && r.net_s && !r.implausible; });
@@ -332,7 +336,7 @@
     return {
       races: races, fin: fin, km: km, timeS: timeS, maxKm: maxKm, maxKmRace: maxKmRace,
       months: months, activeMonths: activeMonths, cities: cities, evos: evos,
-      nProvas: a.n_provas || Object.keys(eventSeen).length
+      nProvas: Object.keys(eventSeen).length
     };
   }
 
@@ -591,7 +595,7 @@
   // ======================================================================
   var dataPromise = fetch('athletes.json').then(function (r) { return r.json(); }).then(function (json) {
     DATA = json;
-    KEYS = Object.keys(DATA);
+    KEYS = Object.keys(DATA).filter(function (k) { return (DATA[k].corridas || []).some(ranRace); });
     buildGlobal();
     if (/debug/.test(location.search)) window.__R = { DATA: DATA, STATS: STATS, GLOBAL: GLOBAL };
     renderGlobalStats();
