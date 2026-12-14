@@ -1221,13 +1221,13 @@
     html += '<h2 class="section-title">Todas as suas provas</h2><p class="section-sub">' + d.races.length + plural(d.races.length, ' resultado', ' resultados') + ' em 2026.</p><ul class="races">';
     html += d.races.slice().reverse().map(function (r) {
       var t = r.finished ? raceTopPct(r) : null;
-      var pos = gpos(r) ? gpos(r) + 'º geral' : '';
+      var pos = [gpos(r) ? gpos(r) + 'º geral' : '', r._f && r._f.pos && !(r._g && r._g.podium) ? r._f.pos + 'º faixa' : ''].filter(Boolean).join(' · ');
       var tags = '<span class="tag">' + esc(bucketLabel(r.bucket)) + '</span>'
         + (r._f && r._f.podium ? '<span class="tag gold">' + r._f.pos + 'º faixa</span>' : '')
         + (r._g && r._g.podium ? '<span class="tag gold">Pódio geral</span>' : '') + (t && t.pct <= 40 ? '<span class="tag red">Top ' + esc(fmtPct(t.pct)) + '</span>' : '');
       return '<li class="race"><div class="race-name">' + esc(titleCase(r.event_name)) + '</div>' +
         '<div class="race-meta">' + tags + esc(fmtDate(r.event_date) + (cityName(r.event_place) ? ' · ' + cityName(r.event_place) : '')) + '</div>' +
-        '<div class="race-time"><b' + (r.status ? ' class="dsq"' : '') + '>' + (r.finished && r.net_s ? esc(fmtClock(r.net_s)) : (r.status === 'DSQ' ? 'DSQ' : r.status === 'DNF' ? 'DNF' : '—')) + '</b><span class="' + (r._g && r._g.podium ? 'podium' : '') + '">' + esc(pos || (r.status === 'DSQ' ? 'Desclassificado' : r.status === 'DNF' ? 'Não completou' : (r.finished ? '' : 'sem tempo'))) + '</span></div></li>';
+        '<div class="race-time"><b' + (r.status ? ' class="dsq"' : '') + '>' + (r.finished && r.net_s ? esc(fmtClock(r.net_s)) : (r.status === 'DSQ' ? 'DSQ' : r.status === 'DNF' ? 'DNF' : '—')) + '</b><span class="' + (r._g && r._g.podium || r._f && r._f.podium ? 'podium' : '') + '">' + esc(pos || (r.status === 'DSQ' ? 'Desclassificado' : r.status === 'DNF' ? 'Não completou' : (r.finished ? '' : 'sem tempo'))) + '</span></div></li>';
     }).join('') + '</ul>';
 
     athleteView.innerHTML = html;
